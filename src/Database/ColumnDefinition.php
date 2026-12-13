@@ -26,6 +26,12 @@ final class ColumnDefinition implements Diff\Identifiable {
 		get => $this->name;
 	}
 
+	private string $sqlType {
+		get => $this->isJson
+			? 'JSON'
+			: $this->type->toSql();
+	}
+
 	public static function fromInfoSchema(InfoSchema\Column $column, bool $isJson): self {
 		return new self(
 			name: $column->COLUMN_NAME,
@@ -50,7 +56,6 @@ final class ColumnDefinition implements Diff\Identifiable {
 			type: DataTypeFactory::createFromSchemaType($field->type),
 			isNullable: $field->isNullable,
 			defaultValue: $field->defaultValue,
-			isUnsigned: $field->type instanceof Type\Unsigned,
 			isAutoIncrement: $serializeType === Entity\SequentialValue::class,
 			isJson: $serializeType === 'array',
 		);
@@ -67,8 +72,6 @@ final class ColumnDefinition implements Diff\Identifiable {
 
 		public readonly mixed $defaultValue = null,
 
-		public readonly bool $isUnsigned = false,
-
 		public readonly bool $isAutoIncrement = false,
 
 		public readonly bool $isJson = false,
@@ -82,15 +85,7 @@ final class ColumnDefinition implements Diff\Identifiable {
 
 	/** @return non-empty-string */
 	public function toCreateSql(): string {
-		$out = "`{$this->name}`";
-
-		$out .= $this->isJson
-			? ' JSON'
-			: $this->type->toSql();
-
-		if ($this->isUnsigned) {
-			$out .= ' UNSIGNED';
-		}
+		$out = "`{$this->name}` {$this->sqlType}";
 
 		$out .= $this->isNullable
 			? ' NULL'

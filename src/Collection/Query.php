@@ -9,6 +9,7 @@ use Traversable;
 use Slendium\Ocd\Query\Predicate;
 use Slendium\Ocd\Query\Update;
 
+use Slendium\OcdMariaDb\Common\LiteralSqlizer;
 use Slendium\OcdMariaDb\Query\PredicateSqlizer;
 use Slendium\OcdMariaDb\Query\UpdateSqlizer;
 
@@ -33,9 +34,7 @@ final readonly class Query {
 			$argName = 'v'.($counter += 1);
 			$columnOrder[] = $field;
 			$argumentOrder[] = $argName;
-			$arguments[$argName] = \is_array($value)
-				? \json_encode($value)
-				: $value;
+			$arguments[$argName] = LiteralSqlizer::normalizePreparedArgument($value);
 		}
 
 		$columnListing = $columnOrder

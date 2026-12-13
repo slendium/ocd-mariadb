@@ -115,9 +115,9 @@ final class PredicateSqlizer extends Sqlizer implements PredicateVisitor {
 
 		return \count($expr->values) > 1
 			? "JSON_EQUALS($fieldSelector, JSON_ARRAY(".$this->sqlizeList($expr->values, $inJson)."))"
-			: $expr->values[0] === null
+			: ($expr->values[0] === null
 			? "$fieldSelector IS NULL"
-			: "$fieldSelector = ".$this->sqlizeLiteral($expr->values[0], $inJson);
+			: "$fieldSelector = ".$this->sqlizeLiteral($expr->values[0], $inJson));
 	}
 
 	#[Override]
@@ -149,7 +149,7 @@ final class PredicateSqlizer extends Sqlizer implements PredicateVisitor {
 	}
 
 	private function selectColumnSql(string $columnName): string {
-		return 'SELECT 1 FROM `INFORMATION_SCHEMA.COLUMNS`'
+		return 'SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS'
 			.' WHERE TABLE_SCHEMA = SCHEMA()'
 			.' AND TABLE_NAME = :'.$this->addArgument($this->tableName)
 			.' AND COLUMN_NAME = :'.$this->addArgument($columnName);

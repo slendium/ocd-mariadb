@@ -36,9 +36,7 @@ final class LiteralSqlizer {
 			\is_array($value) => self::formatString(\json_encode($value)), // @phpstan-ignore argument.type (json_encode wont be false)
 			\is_string($value) => self::formatString($value),
 			(\is_int($value) || \is_float($value)) && \is_finite($value) => (string)$value,
-			\is_bool($value) => $value
-				? self::TRUE
-				: self::FALSE,
+			\is_bool($value) => self::formatBool($value),
 			$value instanceof DateTimeInterface => self::formatDateTime($value),
 			$value instanceof BackedEnum => \is_string($value->value)
 				? self::formatString($value->value)
@@ -48,9 +46,31 @@ final class LiteralSqlizer {
 		};
 	}
 
+	/** Converts a native value into a value suitable for a prepared parameter. */
+	public static function normalizePreparedArgument(mixed $value): mixed {
+		if (\is_bool($value)) {
+			return self::formatBool($value);
+		} else if (\is_array($value)) {
+			return \json_encode($value);
+		} else if ($value instanceof DateTimeInterface) {
+			return self::formatDateTime($value);
+		// Object to JSON conversion needs to happen AFTER the instanceof checks
+		} else if (\is_object($value)) {
+			return \json_encode($value);
+		}
+		return $value;
+	}
+
 	/** @return non-empty-string */
 	public static function formatDateTime(DateTimeInterface $value): string {
 		return $value->format(self::DATETIME_FORMAT);
+	}
+
+	/** @return self::TRUE|self::FALSE */
+	public static function formatBool(bool $value): string {
+		return $value
+			? self::TRUE
+			: self::FALSE;
 	}
 
 	/** @return non-empty-string */

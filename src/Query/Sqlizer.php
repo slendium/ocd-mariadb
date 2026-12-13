@@ -85,7 +85,7 @@ abstract class Sqlizer {
 	 */
 	protected final function addArgument(mixed $value): string {
 		$name = $this->argumentPrefix.\count($this->arguments);
-		$this->arguments[$name] = $value;
+		$this->arguments[$name] = LiteralSqlizer::normalizePreparedArgument($value);
 		return $name;
 	}
 

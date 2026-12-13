@@ -11,6 +11,7 @@ use Slendium\Ocd\Schema;
 use Slendium\OcdMariaDb\Common\TableKey;
 use Slendium\OcdMariaDb\InfoSchema\CheckConstraint;
 use Slendium\OcdMariaDb\InfoSchema\Column;
+use Slendium\OcdMariaDb\InfoSchema\Table as TableInfo;
 use Slendium\OcdMariaDb\ShowSchema\TableIndexes;
 
 /**
@@ -22,6 +23,10 @@ final readonly class TableDefinition {
 
 	/** @param non-empty-string $name */
 	public static function fromInfoSchema(PDO $pdo, string $name): ?self {
+		if (!TableInfo::exists($pdo, $name)) {
+			return null;
+		}
+
 		$jsonColumns = [ ];
 		foreach (CheckConstraint::fetchForTable($pdo, $name) as $check) {
 			if ($check->isJsonColumn) {
