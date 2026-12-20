@@ -47,10 +47,6 @@ final class ColumnDifference implements Diff\ObjectDiff {
 			$construct['defaultValue'] = new Diff\ChangedValue($before->defaultValue, $after->defaultValue);
 		}
 
-		if ($before->isUnsigned !== $after->isUnsigned) {
-			$construct['isUnsigned'] = new Diff\ChangedValue($before->isUnsigned, $after->isUnsigned);
-		}
-
 		if ($before->isAutoIncrement !== $after->isAutoIncrement) {
 			$construct['isAutoIncrement'] = new Diff\ChangedValue($before->isAutoIncrement, $after->isAutoIncrement);
 		}
@@ -80,9 +76,6 @@ final class ColumnDifference implements Diff\ObjectDiff {
 
 		/** @var ?Diff<mixed> */
 		public readonly ?Diff $defaultValue = null,
-
-		/** @var ?Diff<bool> */
-		public readonly ?Diff $isUnsigned = null,
 
 		/** @var ?Diff<bool> */
 		public readonly ?Diff $isAutoIncrement = null,

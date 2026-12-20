@@ -6,6 +6,7 @@ use Override;
 
 use Slendium\Ocd\Query\Update;
 use Slendium\Ocd\Query\UpdateVisitor;
+use Slendium\Ocd\Query\ValuePath;
 
 /**
  * @internal
@@ -23,39 +24,43 @@ final class UpdateSqlizer extends Sqlizer implements UpdateVisitor {
 
 	#[Override]
 	public function visitAdd(Update\Add $stmt): string {
-		if (\count($stmt->field->path) === 1) {
-			return "`{$stmt->field->path[0]}` = `{$stmt->field->path[0]}` + :".$this->addArgument($stmt->amount);
-		}
-		throw new \Exception('Not implemented, waiting for slendium/ocd#93');
+		self::throwIfMultiTable($stmt->path);
+
+		$valueExpr = $this->newValueExpr($stmt->path);
+		$argName = $this->addArgument($stmt->amount);
+		$newValueExpr = "$valueExpr + :$argName";
+
+		return $this->newAssignExpr($stmt->path, $newValueExpr);
 	}
 
 	#[Override]
 	public function visitAppend(Update\Append $stmt): string {
-		throw new \Exception('Not implemented, waiting for slendium/ocd#93');
+		throw new \Exception('Not implemented');
 	}
 
 	#[Override]
 	public function visitMultiply(Update\Multiply $stmt): string {
-		if (\count($stmt->field->path) === 1) {
-			return "`{$stmt->field->path[0]}` = `{$stmt->field->path[0]}` * :".$this->addArgument($stmt->amount);
-		}
-		throw new \Exception('Not implemented, waiting for slendium/ocd#93');
+		self::throwIfMultiTable($stmt->path);
+
+		$valueExpr = $this->newValueExpr($stmt->path);
+		$argName = $this->addArgument($stmt->amount);
+		$newValueExpr = "$valueExpr * :$argName";
+
+		return $this->newAssignExpr($stmt->path, $newValueExpr);
 	}
 
 	#[Override]
 	public function visitSet(Update\Set $stmt): string {
-		if (\count($stmt->field->path) === 1) {
-			return "`{$stmt->field->path[0]}` = :".$this->addArgument($stmt->value);
-		}
-		throw new \Exception('Not implemented, waiting for slendium/ocd#93');
+		self::throwIfMultiTable($stmt->path);
+
+		return $this->newAssignExpr($stmt->path, ':'.$this->addArgument($stmt->value));
 	}
 
 	#[Override]
-	public function visitUnset(Update\Unset_ $stmt): string {
-		if (\count($stmt->field->path) === 1) {
-			return "`{$stmt->field->path[0]}` = DEFAULT";
-		}
-		throw new \Exception('Not implemented, waiting for slendium/ocd#93');
+	public function visitReset(Update\Reset $stmt): string {
+		self::throwIfMultiTable($stmt->path);
+
+		return $this->newAssignExpr($stmt->path, 'DEFAULT');
 	}
 
 	/**
@@ -70,6 +75,25 @@ final class UpdateSqlizer extends Sqlizer implements UpdateVisitor {
 			|> (fn($x) => \array_map(fn($stmt) => $stmt->accept($this), $x))
 			|> (fn($x) => \implode(', ', $x));
 		return [ $sql, $this->getArguments() ];
+	}
+
+	/**
+	 * @param non-empty-string $newValueExpr
+	 * @return non-empty-string
+	 */
+	private function newAssignExpr(ValuePath $path, string $newValueExpr): string {
+		if (\count($path->innerPath) > 0) {
+			$newValueExpr = JsonPath::fromValuePath($path)
+				->toSetExpr($path->fieldPath[0], $newValueExpr);
+		}
+
+		return "`{$path->fieldPath[0]}` = $newValueExpr";
+	}
+
+	private static function throwIfMultiTable(ValuePath $path): void {
+		if (\count($path->fieldPath) > 1) {
+			throw new \Exception('Multi-table updates are not yet implemented');
+		}
 	}
 
 }

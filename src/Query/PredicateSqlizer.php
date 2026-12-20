@@ -2,14 +2,20 @@
 
 namespace Slendium\OcdMariaDb\Query;
 
+use BackedEnum;
+use DateTimeInterface;
 use Override;
 
 use Slendium\Ocd\Query\Predicate;
 use Slendium\Ocd\Query\PredicateVisitor;
+use Slendium\Ocd\Query\SymmetricalBinaryOperator;
+use Slendium\Ocd\Query\ValuePath;
 
 /**
  * @internal
  * @implements PredicateVisitor<string>
+ * @phpstan-type EqualityType ValuePath|DateTimeInterface|BackedEnum|string|float|int|bool|null
+ * @phpstan-type CompareType ValuePath|DateTimeInterface|float|int
  * @author C. Fahner
  * @copyright Slendium 2026
  */
@@ -35,7 +41,7 @@ final class PredicateSqlizer extends Sqlizer implements PredicateVisitor {
 			}
 			$out .= $input->accept($this);
 		}
-		return $out;
+		return "($out)";
 	}
 
 	#[Override]
@@ -47,33 +53,43 @@ final class PredicateSqlizer extends Sqlizer implements PredicateVisitor {
 			}
 			$out .= $input->accept($this);
 		}
-		return $out;
+		return "($out)";
 	}
 
 	#[Override]
 	public function visitExists(Predicate\Exists $expr): string {
-		if (\count($expr->field->path) === 1) {
-			$subQuery = $this->selectColumnSql($expr->field->path[0]);
-			return "EXISTS($subQuery)";
+		if (\count($expr->path->fieldPath) > 1) {
+			throw new \Exception('Subqueries are not yet implemented');
 		}
-		return self::pathExists($expr->field->path);
+
+		if (\count($expr->path->innerPath) > 0) {
+			return JsonPath::fromValuePath($expr->path)->toExistsExpr($expr->path->fieldPath[0]);
+		}
+
+		$infoSchemaQuery = $this->selectColumnSql($expr->path->fieldPath[0]);
+		return "EXISTS($infoSchemaQuery)";
 	}
 
 	#[Override]
 	public function visitNotExists(Predicate\NotExists $expr): string {
-		if (\count($expr->field->path) === 1) {
-			$subQuery = $this->selectColumnSql($expr->field->path[0]);
-			return "NOT EXISTS($subQuery)";
+		if (\count($expr->path->fieldPath) > 1) {
+			throw new \Exception('Subqueries are not yet implemented');
 		}
-		return '!'.self::pathExists($expr->field->path);
+
+		if (\count($expr->path->innerPath) > 0) {
+			return '!'.JsonPath::fromValuePath($expr->path)->toExistsExpr($expr->path->fieldPath[0]);
+		}
+
+		$infoSchemaQuery = $this->selectColumnSql($expr->path->fieldPath[0]);
+		return "NOT EXISTS($infoSchemaQuery)";
 	}
 
 	#[Override]
 	public function visitEqual(Predicate\Equal $expr): string {
 		if ($expr->lhs === null) {
-			return $this->sqlizeLiteral($expr->rhs, self::inJsonContext($expr->rhs)).' IS NULL';
+			return $this->newExpr($expr->rhs, self::inJsonContext($expr->rhs)).' IS NULL';
 		} else if ($expr->rhs === null) {
-			return $this->sqlizeLiteral($expr->lhs, self::inJsonContext($expr->lhs)).' IS NULL';
+			return $this->newExpr($expr->lhs, self::inJsonContext($expr->lhs)).' IS NULL';
 		}
 		return $this->binaryOperator($expr, '=');
 	}
@@ -81,9 +97,9 @@ final class PredicateSqlizer extends Sqlizer implements PredicateVisitor {
 	#[Override]
 	public function visitNotEqual(Predicate\NotEqual $expr): string {
 		if ($expr->lhs === null) {
-			return $this->sqlizeLiteral($expr->rhs, self::inJsonContext($expr->rhs)).' IS NOT NULL';
+			return $this->newExpr($expr->rhs, self::inJsonContext($expr->rhs)).' IS NOT NULL';
 		} else if ($expr->rhs === null) {
-			return $this->sqlizeLiteral($expr->lhs, self::inJsonContext($expr->lhs)).' IS NOT NULL';
+			return $this->newExpr($expr->lhs, self::inJsonContext($expr->lhs)).' IS NOT NULL';
 		}
 		return $this->binaryOperator($expr, '!=');
 	}
@@ -110,31 +126,40 @@ final class PredicateSqlizer extends Sqlizer implements PredicateVisitor {
 
 	#[Override]
 	public function visitMatchAll(Predicate\MatchAll $expr): string {
-		$fieldSelector = self::pathValue($expr->field->path);
-		$inJson = self::inJsonContext($expr->field);
+		$valueExpr = $this->newValueExpr($expr->valueAt);
 
-		return \count($expr->values) > 1
-			? "JSON_EQUALS($fieldSelector, JSON_ARRAY(".$this->sqlizeList($expr->values, $inJson)."))"
-			: ($expr->values[0] === null
-			? "$fieldSelector IS NULL"
-			: "$fieldSelector = ".$this->sqlizeLiteral($expr->values[0], $inJson));
+		if (\count($expr->values) > 1) {
+			$listExpr = $this->newListExpr($expr->values, self::inJsonContext($expr->valueAt));
+			return "JSON_EQUALS(JSON_NORMALIZE($valueExpr), JSON_ARRAY($listExpr))";
+		}
+
+		return $expr->values[0] === null
+			? "$valueExpr IS NULL"
+			: "$valueExpr = ".$this->newExpr($expr->values[0], self::inJsonContext($expr->valueAt));
 	}
 
 	#[Override]
 	public function visitMatchSome(Predicate\MatchSome $expr): string {
-		$inJson = self::inJsonContext($expr->field);
-		return self::pathValue($expr->field->path).' IN '.$this->sqlizeList($expr->values, $inJson);
+		$valueExpr = $this->newValueExpr($expr->valueAt);
+		$listExpr = $this->newListExpr($expr->values, self::inJsonContext($expr->valueAt));
+
+		return "$valueExpr IN $listExpr";
 	}
 
 	#[Override]
 	public function visitMatchNone(Predicate\MatchNone $expr): string {
-		$inJson = self::inJsonContext($expr->field);
-		return self::pathValue($expr->field->path).' NOT IN '.$this->sqlizeList($expr->values, $inJson);
+		$valueExpr = $this->newValueExpr($expr->valueAt);
+		$listExpr = $this->newListExpr($expr->values, self::inJsonContext($expr->valueAt));
+
+		return "$valueExpr NOT IN $listExpr";
 	}
 
 	#[Override]
 	public function visitMatchRegex(Predicate\MatchRegex $expr): string {
-		return self::pathValue($expr->field->path).' REGEXP :'.$this->addArgument($expr->regex);
+		$valueExpr = $this->newValueExpr($expr->valueAt);
+		$argName = $this->addArgument($expr->regex);
+
+		return "$valueExpr REGEXP :$argName";
 	}
 
 	/**
@@ -155,14 +180,13 @@ final class PredicateSqlizer extends Sqlizer implements PredicateVisitor {
 			.' AND COLUMN_NAME = :'.$this->addArgument($columnName);
 	}
 
-	private function binaryOperator(Predicate $expr, string $operator): string {
-		// TODO in ocd v0.3 a separate BinaryOperator interface for predicates will be introduced,
-		// which would make the code below work better with static analysis
+	/** @param SymmetricalBinaryOperator<EqualityType>|SymmetricalBinaryOperator<CompareType> $expr */
+	private function binaryOperator(SymmetricalBinaryOperator $expr, string $operator): string {
+		$inJson = self::inJsonContext($expr->lhs, $expr->rhs);
+		$lhsExpr = $this->newExpr($expr->lhs, $inJson);
+		$rhsExpr = $this->newExpr($expr->rhs, $inJson);
 
-		$inJson = self::inJsonContext($expr->lhs, $expr->rhs); // @phpstan-ignore property.notFound, property.notFound
-		return $this->sqlizeLiteral($expr->lhs, $inJson) // @phpstan-ignore argument.type, property.notFound
-			." $operator "
-			.$this->sqlizeLiteral($expr->rhs, $inJson); // @phpstan-ignore argument.type, property.notFound
+		return "$lhsExpr $operator $rhsExpr";
 	}
 
 }

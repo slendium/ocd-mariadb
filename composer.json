@@ -3,16 +3,16 @@
 	"description": "MariaDB implementation of slendium/ocd.",
 	"type": "library",
 	"require": {
-		"php": "^8.5",
+		"php": "^8.6",
 		"ext-json": "*",
 		"ext-mbstring": "*",
 		"ext-pdo_mysql": "*",
-		"slendium/ocd": "^0.2"
+		"slendium/ocd": "^0.3"
 	},
 	"require-dev": {
-		"phpstan/phpstan": "^2.3",
-		"phpunit/phpunit": "^13.4",
-		"slendium/ocd-conformance-tests": "^0.1"
+		"phpstan/phpstan": "^2.4",
+		"phpunit/phpunit": "^13.5",
+		"slendium/ocd-conformance-tests": "^0.2"
 	},
 	"license": "MIT",
 	"autoload": { "psr-4": {

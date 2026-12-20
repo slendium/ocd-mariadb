@@ -9,9 +9,10 @@ use DateTimeInterface;
 use LogicException;
 use RuntimeException;
 
-use Slendium\Ocd\Common\Blob as BlobValue;
+use Slendium\Ocd\Common\ByteStream;
 use Slendium\Ocd\Entity;
 use Slendium\Ocd\Schema\Type;
+use Slendium\Ocd\Schema\Type\StorageClass;
 use Slendium\Ocd\Schema\TypeInfo;
 
 use Slendium\OcdMariaDb\Common\ColumnTypeParser;
@@ -70,38 +71,45 @@ final class DataTypeFactory {
 	}
 
 	public static function createFromSchemaType(Type $type): DataType {
-		$serializeType = TypeInfo::getSerializeType($type::class);
-
-		return match($serializeType) {
-			'array' => DataType\LongText::instance(),
-			'string' => $type instanceof Type\CharacterLimited
+		return match($type->storageClass) {
+			StorageClass::List, StorageClass::Dictionary => DataType\LongText::instance(),
+			StorageClass::String => $type instanceof Type\CharacterLimited
 				? self::createBestFittingText($type->characterLimit)
 				: new DataType\VarChar(255),
-			'float' => $type instanceof Type\Sized
-				? self::createBestFittingFloat($type->bytes, $type instanceof Type\Unsigned)
-				: new DataType\Float_(isUnsigned: $type instanceof Type\Unsigned),
-			'int' => $type instanceof Type\Sized
-				? self::createBestFittingInt($type->bytes, $type instanceof Type\Unsigned)
-				: new DataType\Int_(isUnsigned: $type instanceof Type\Unsigned),
-			'bool' => new DataType\TinyInt(1),
+			StorageClass::Float => $type instanceof Type\Sized
+				? self::createBestFittingFloat($type->bytes, self::isUnsigned($type))
+				: new DataType\Float_(isUnsigned: self::isUnsigned($type)),
+			StorageClass::Int => $type instanceof Type\Sized
+				? self::createBestFittingInt($type->bytes, self::isUnsigned($type))
+				: new DataType\Int_(isUnsigned: self::isUnsigned($type)),
+			StorageClass::Bool => new DataType\TinyInt(1),
 			DateTime::class, DateTimeImmutable::class, DateTimeInterface::class
 				=> new DataType\DateTime,
-			BlobValue::class => $type instanceof Type\ByteLimited
-				? self::createBestFittingBlob($type->byteLimit)
-				: DataType\Blob::instance(),
 			Entity\SequentialValue::class => new DataType\Int_(isUnsigned: true),
 			Entity\UniqueIdentifier::class => DataType\Uuid::instance(),
-			default => self::fromClass($type, $serializeType)
+			default => self::fromClass($type, $type->storageClass)
 		};
 	}
 
-	/** @param class-string $serializeType */
-	private static function fromClass(Type $type, string $serializeType): DataType {
-		if (\is_a($serializeType, BackedEnum::class, allow_string: true)) {
-			return DataType\Enum::fromBackedEnum($serializeType);
+	/** @param class-string $storageClass */
+	private static function fromClass(Type $type, string $storageClass): DataType {
+		if (\is_a($storageClass, BackedEnum::class, allow_string: true)) {
+			return DataType\Enum::fromBackedEnum($storageClass);
 		}
 
-		throw new LogicException("Unexpected type `$serializeType`, can't be converted to a MariaDB type");
+		if (\is_a($storageClass, ByteStream::class, allow_string: true)) {
+			return $type instanceof Type\ByteLimited
+				? self::createBestFittingBlob($type->byteLimit)
+				: DataType\Blob::instance();
+		}
+
+		throw new LogicException("Unexpected type `$storageClass`, can't be converted to a MariaDB type");
+	}
+
+	private static function isUnsigned(Type $type): bool {
+		return $type instanceof Type\SignAware
+			? $type->isUnsigned
+			: false;
 	}
 
 	/** @param int<0,max> $charLimit */

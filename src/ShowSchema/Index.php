@@ -2,6 +2,8 @@
 
 namespace Slendium\OcdMariaDb\ShowSchema;
 
+use SortDirection;
+
 /**
  * A row from a `SHOW INDEX FROM ...` query.
  *
@@ -21,6 +23,14 @@ final class Index {
 		get => $this->Non_unique === '0';
 	}
 
+	public ?SortDirection $direction {
+		get => match($this->Collation) {
+			'A' => SortDirection::Ascending,
+			'D' => SortDirection::Descending,
+			default => null
+		};
+	}
+
 	public function __construct(
 
 		/** @var '1'|'0' */
@@ -33,6 +43,12 @@ final class Index {
 		public readonly string $Seq_in_index,
 
 		public readonly string $Column_name,
+
+		/**
+		 * Index sort direction, ascending/descending.
+		 * @var 'A'|'D'|null
+		 */
+		public readonly ?string $Collation,
 
 	) { }
 

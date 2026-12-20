@@ -1,9 +1,15 @@
 # ocd-mariadb
 
-MariaDB implementation of the [slendium/ocd](https://git.frisiapp.com/slendium/ocd) ORM.
+![No AI](https://custom-icon-badges.demolab.com/badge/No%20AI-2f2f2f?logo=non-ai&logoColor=white&logoSize=auto)
+![Packagist Version](https://img.shields.io/packagist/v/slendium/ocd-mariadb)
+![Packagist License](https://img.shields.io/packagist/l/slendium/ocd-mariadb)
+![Packagist Downloads](https://img.shields.io/packagist/dt/slendium/ocd-mariadb)
+
+MariaDB backend for the [slendium/ocd](https://git.frisiapp.com/slendium/ocd) ORM.
 
 ## Installation
 
+Requires **PHP >= 8.6**.
 Run `composer require slendium/ocd-mariadb` to add it to your project.
 
 ## Testing

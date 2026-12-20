@@ -4,9 +4,11 @@ namespace Slendium\OcdMariaDb\Database;
 
 use Override;
 use RuntimeException;
+use SortDirection;
 
 use Slendium\Ocd\Schema\Constraint\Unique as UniqueConstraint;
 use Slendium\Ocd\Schema\Index as SchemaIndex;
+use Slendium\Ocd\Schema\IndexPart as SchemaIndexPart;
 
 use Slendium\OcdMariaDb\Common\Diff;
 use Slendium\OcdMariaDb\Common\TableKey;
@@ -61,24 +63,24 @@ final class IndexDefinition implements Diff\Identifiable {
 	}
 
 	public static function fromSchema(UniqueConstraint|SchemaIndex $index): self {
-		$name = self::generateName($index->fields);
-		$isUnique = false;
 		if ($index instanceof UniqueConstraint) {
-			$name = "uni_$name";
-			$isUnique = true;
+			return new self(
+				self::generateUniqueConstraintName($index),
+				TableKey::fromUniqueConstraint($index),
+				isUnique: true,
+			);
 		}
 
-		return new self($name, new TableKey($index->fields), $isUnique);
+		return new self(
+			self::generateIndexName($index),
+			TableKey::fromSchemaIndex($index),
+			isUnique: false,
+		);
 	}
 
 	/** @param non-empty-list<ShowIndex> $indexes */
 	private static function fromIndexes(string $name, array $indexes, bool $isUnique): self {
 		return new self($name, TableKeyFactory::createFromIndexes($indexes), $isUnique);
-	}
-
-	/** @param non-empty-list<non-empty-string> $fields */
-	private static function generateName(array $fields): string {
-		return 'idx_'.\implode('_', $fields);
 	}
 
 	public function __construct(
@@ -110,6 +112,30 @@ final class IndexDefinition implements Diff\Identifiable {
 		$columns = $this->key->columns;
 		\sort($columns);
 		return \implode(', ', $columns);
+	}
+
+	/** @return non-empty-string */
+	private static function generateUniqueConstraintName(UniqueConstraint $unique): string {
+		return $unique->fields
+			|> \implode('_', ?)
+			|> (fn($x) => "uni_idx_$x");
+	}
+
+	/** @return non-empty-string */
+	private static function generateIndexName(SchemaIndex $index): string {
+		return $index->parts
+			|> \array_map(self::stringifyIndexPart(?), ?)
+			|> \implode('_', ?)
+			|> (fn($x) => "idx_$x");
+	}
+
+	/** @return non-empty-string */
+	private static function stringifyIndexPart(SchemaIndexPart $part): string {
+		return (match($part->direction) { // @phpstan-ignore return.type (will be fixed in ocd v0.4)
+			SortDirection::Ascending => "{$part->field}_a_",
+			SortDirection::Descending => "{$part->field}_d_",
+			default => $part->field
+		});
 	}
 
 }

@@ -5,6 +5,7 @@ namespace Slendium\OcdMariaDb\Common;
 use BackedEnum;
 use DateTimeInterface;
 use LogicException;
+use SortDirection;
 
 /**
  * Utilities for converting literal values to SQL.
@@ -27,6 +28,10 @@ final class LiteralSqlizer {
 	const FALSE = '0';
 
 	const NULL = 'NULL';
+
+	const ASCENDING = 'ASC';
+
+	const DESCENDING = 'DESC';
 
 	const DATETIME_FORMAT = 'Y-m-d H:i:s';
 
@@ -90,6 +95,14 @@ final class LiteralSqlizer {
 			};
 		}
 		return "'$out'";
+	}
+
+	/** @return self::ASCENDING|self::DESCENDING */
+	public static function formatSortDirection(SortDirection $direction): string {
+		return match($direction) {
+			SortDirection::Ascending => self::ASCENDING,
+			default => self::DESCENDING
+		};
 	}
 
 }

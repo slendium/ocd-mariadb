@@ -49,15 +49,15 @@ final class ColumnDefinition implements Diff\Identifiable {
 	}
 
 	public static function fromField(Field $field): self {
-		$serializeType = TypeInfo::getSerializeType($field->type::class);
+		$storageClass = $field->type->storageClass;
 
 		return new self(
 			name: $field->name,
 			type: DataTypeFactory::createFromSchemaType($field->type),
 			isNullable: $field->isNullable,
 			defaultValue: $field->defaultValue,
-			isAutoIncrement: $serializeType === Entity\SequentialValue::class,
-			isJson: $serializeType === 'array',
+			isAutoIncrement: $storageClass === Entity\SequentialValue::class,
+			isJson: $storageClass === Type\StorageClass::List || $storageClass === Type\StorageClass::Dictionary,
 		);
 	}
 

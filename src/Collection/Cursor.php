@@ -12,9 +12,12 @@ use Traversable;
 use Slendium\Ocd\Cursor\Countable as CursorCountable;
 use Slendium\Ocd\Cursor\Filterable;
 use Slendium\Ocd\Cursor\Scrollable;
+use Slendium\Ocd\Cursor\Sortable;
 use Slendium\Ocd\Query\Predicate;
+use Slendium\Ocd\Query\Ordering;
 
 use Slendium\OcdMariaDb\Document;
+use Slendium\OcdMariaDb\Query\OrderingSqlizer;
 use Slendium\OcdMariaDb\Query\PredicateSqlizer;
 
 /**
@@ -23,7 +26,7 @@ use Slendium\OcdMariaDb\Query\PredicateSqlizer;
  * @author C. Fahner
  * @copyright Slendium 2026
  */
-final class Cursor implements IteratorAggregate, CursorCountable, Filterable, Scrollable {
+final class Cursor implements IteratorAggregate, CursorCountable, Filterable, Scrollable, Sortable {
 
 	#[Override]
 	public ?Predicate $filter = null {
@@ -52,6 +55,15 @@ final class Cursor implements IteratorAggregate, CursorCountable, Filterable, Sc
 		set {
 			$this->limit = $value;
 			$this->handleLimitChanged($value);
+		}
+	}
+
+	/** @var list<Ordering> */
+	public array $order = [ ] {
+		get => $this->order;
+		set {
+			$this->order = $value;
+			$this->documents = null;
 		}
 	}
 
@@ -110,8 +122,20 @@ final class Cursor implements IteratorAggregate, CursorCountable, Filterable, Sc
 		$query = "SELECT $projection FROM `{$this->tableName}`";
 		$arguments = [ ];
 		if ($this->filter !== null) {
-			[ $whereClause, $arguments ] = (new PredicateSqlizer($this->tableName))->sqlize($this->filter);
+			[ $whereClause, $arguments ] = new PredicateSqlizer($this->tableName)->sqlize($this->filter);
 			$query .= " WHERE $whereClause";
+		}
+
+		if (\count($this->order) > 0) {
+			$orderClause = (new OrderingSqlizer)->sqlize($this->order);
+			$query .= " ORDER BY $orderClause";
+		}
+
+		if ($this->limit > 0) {
+			$query .= " LIMIT {$this->limit}";
+		}
+		if ($this->skip > 0) {
+			$query .= " OFFSET {$this->skip}";
 		}
 
 		return [ $query, $arguments ];

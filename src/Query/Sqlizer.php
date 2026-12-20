@@ -5,7 +5,7 @@ namespace Slendium\OcdMariaDb\Query;
 use BackedEnum;
 use DateTimeInterface;
 
-use Slendium\Ocd\Common\FieldPath;
+use Slendium\Ocd\Query\ValuePath;
 
 use Slendium\OcdMariaDb\Common\LiteralSqlizer;
 
@@ -19,49 +19,62 @@ abstract class Sqlizer {
 	/** @var array<non-empty-string,mixed> */
 	private array $arguments = [ ];
 
-	/** @param non-empty-list<non-empty-string> $fieldPath */
-	protected static function pathExists(array $fieldPath): string {
-		$jsonPath = self::sqlizePath(\array_slice($fieldPath, 1));
-		return "JSON_EXISTS(`{$fieldPath[0]}`, '$jsonPath')";
-	}
-
-	/** @param non-empty-list<non-empty-string> $fieldPath */
-	protected static function pathValue(array $fieldPath): string {
-		return \count($fieldPath) === 1
-			? "`{$fieldPath[0]}`"
-			: "JSON_VALUE(`{$fieldPath[0]}`, '".self::sqlizePath(\array_slice($fieldPath, 1))."')";
-	}
-
 	protected static function inJsonContext(mixed ...$maybeFields): bool {
 		foreach ($maybeFields as $maybeField) {
-			if ($maybeField instanceof FieldPath && \count($maybeField->path) > 1) {
+			if ($maybeField instanceof ValuePath && \count($maybeField->innerPath) > 0) {
 				return true;
 			}
 		}
 		return false;
 	}
 
-	/** @param non-empty-list<FieldPath|DateTimeInterface|BackedEnum|string|float|int|bool|null> $values */
-	protected final function sqlizeList(array $values, bool $inJson): string {
+	public function __construct(
+
+		/** @var non-empty-string */
+		private string $argumentPrefix = 'a',
+
+	) { }
+
+	/**
+	 * Creates the value expression associated with the given path.
+	 *
+	 * If an inner path is selected, a `JSON_VALUE(..)` expression is generated.
+	 * Otherwise a simple column name or alias is returned.
+	 *
+	 * @return non-empty-string
+	 */
+	protected final function newValueExpr(ValuePath $path): string {
+		if (\count($path->fieldPath) > 1) {
+			throw new \Exception('Subqueries are not yet implemented');
+		}
+
+		return \count($path->innerPath) > 0
+			? JsonPath::fromValuePath($path)->toValueExpr($path->fieldPath[0])
+			: "`{$path->fieldPath[0]}`";
+	}
+
+	/** @param non-empty-list<ValuePath|DateTimeInterface|BackedEnum|string|float|int|bool|null> $values */
+	protected final function newListExpr(array $values, bool $inJson): string {
 		$out = '';
 		foreach ($values as $i => $value) {
 			if ($i !== 0) {
 				$out .= ', ';
 			}
-			$out .= $this->sqlizeLiteral($value, $inJson);
+			$out .= $this->newExpr($value, $inJson);
 		}
 		return $out;
 	}
 
-	protected final function sqlizeLiteral(FieldPath|DateTimeInterface|BackedEnum|string|float|int|bool|null $literal, bool $inJson): string {
+	/** @param bool $inJson Indicates if the value is used in a JSON context, ie. `JSON_VALUE(..) = ..` */
+	protected final function newExpr(ValuePath|DateTimeInterface|BackedEnum|string|float|int|bool|null $literal, bool $inJson): string {
 		if (\is_string($literal) || \is_float($literal) || \is_int($literal)) {
 			return ':'.$this->addArgument($literal);
 		} else if (\is_bool($literal)) {
 			return $literal
 				? LiteralSqlizer::TRUE
 				: LiteralSqlizer::FALSE;
-		} else if ($literal instanceof FieldPath) {
-			return self::pathValue($literal->path);
+		} else if ($literal instanceof ValuePath) {
+			return $this->newValueExpr($literal);
 		} else if ($literal instanceof BackedEnum) {
 			return ':'.$this->addArgument((string)$literal->value);
 		} else if ($literal instanceof DateTimeInterface) {
@@ -71,13 +84,6 @@ abstract class Sqlizer {
 		}
 		return LiteralSqlizer::NULL;
 	}
-
-	public function __construct(
-
-		/** @var non-empty-string */
-		private string $argumentPrefix = 'a',
-
-	) { }
 
 	/**
 	 * @param mixed $value The argument value
@@ -96,15 +102,6 @@ abstract class Sqlizer {
 
 	protected final function clearArguments(): void {
 		$this->arguments = [ ];
-	}
-
-	/** @param list<non-empty-string> $path */
-	private static function sqlizePath(array $path): string {
-		$out = '$';
-		foreach ($path as $part) {
-			$out .= ".$part";
-		}
-		return $out;
 	}
 
 }

@@ -9,6 +9,7 @@ use RuntimeException;
 use Slendium\Ocd\Schema;
 
 use Slendium\OcdMariaDb\Common\TableKey;
+use Slendium\OcdMariaDb\Common\TableKeyColumn;
 use Slendium\OcdMariaDb\InfoSchema\CheckConstraint;
 use Slendium\OcdMariaDb\InfoSchema\Column;
 use Slendium\OcdMariaDb\InfoSchema\Table as TableInfo;
@@ -78,7 +79,7 @@ final readonly class TableDefinition {
 		}
 
 		$primaryKey = \count($schema->primaries) > 0
-			? new TableKey(\array_map(fn($f) => $f->name, $schema->primaries))
+			? TableKey::fromStringList(\array_map(fn($f) => $f->name, $schema->primaries))
 			: null;
 
 		$indexDefinitions = [ ];
