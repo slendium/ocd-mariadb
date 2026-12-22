@@ -84,7 +84,7 @@ final class Database implements IDatabase {
 	public function deleteCollection(string $collection): void {
 		self::throwIfInvalidCollectionName($collection);
 
-		$this->pdo->query("DROP TABLE $collection");
+		$this->pdo->query("DROP TABLE IF EXISTS `$collection`");
 	}
 
 	private static function throwIfInvalidCollectionName(string $name): void {

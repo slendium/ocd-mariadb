@@ -2,10 +2,12 @@
 
 namespace Slendium\OcdMariaDb\Common;
 
+use stdClass;
 use BackedEnum;
 use DateTimeInterface;
 use LogicException;
 use SortDirection;
+use Stringable;
 
 /**
  * Utilities for converting literal values to SQL.
@@ -53,12 +55,18 @@ final class LiteralSqlizer {
 
 	/** Converts a native value into a value suitable for a prepared parameter. */
 	public static function normalizePreparedArgument(mixed $value): mixed {
+		self::throwIfPreparedArgumentInvalid($value);
+
 		if (\is_bool($value)) {
 			return self::formatBool($value);
-		} else if (\is_array($value)) {
+		} else if (\is_array($value) || $value instanceof stdClass) {
 			return \json_encode($value);
 		} else if ($value instanceof DateTimeInterface) {
 			return self::formatDateTime($value);
+		} else if ($value instanceof Stringable) {
+			return $value->__toString();
+		} else if ($value instanceof BackedEnum) {
+			return $value->value;
 		// Object to JSON conversion needs to happen AFTER the instanceof checks
 		} else if (\is_object($value)) {
 			return \json_encode($value);
@@ -103,6 +111,15 @@ final class LiteralSqlizer {
 			SortDirection::Ascending => self::ASCENDING,
 			default => self::DESCENDING
 		};
+	}
+
+	private static function throwIfPreparedArgumentInvalid(mixed $value): void {
+		if (\is_float($value) && !\is_finite($value)) {
+			if (\is_nan($value)) {
+				$value = 'NAN';
+			}
+			throw new LogicException("Expected float value to be finite, not $value");
+		}
 	}
 
 }
