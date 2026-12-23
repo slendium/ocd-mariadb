@@ -47,6 +47,15 @@ final readonly class JsonPath {
 		return "JSON_SET(`$field`, '$this', $valueExpr)";
 	}
 
+	/**
+	 * @param non-empty-string $field
+	 * @param non-empty-string $valueExpr
+	 * @return non-empty-string
+	 */
+	public function toArrayInsertExpr(string $field, string $valueExpr): string {
+		return "JSON_ARRAY_INSERT(`$field`, '$this', $valueExpr)";
+	}
+
 	/** @return non-empty-string */
 	public function __toString(): string {
 		$out = '$';

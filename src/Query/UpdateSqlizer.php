@@ -35,7 +35,13 @@ final class UpdateSqlizer extends Sqlizer implements UpdateVisitor {
 
 	#[Override]
 	public function visitAppend(Update\Append $stmt): string {
-		throw new \Exception('Not implemented');
+		self::throwIfMultiTable($stmt->path);
+
+		$argName = $this->addArgument($stmt->value);
+		$arrayInsertExpr = JsonPath::fromValuePath($stmt->path)
+			->toArrayInsertExpr($stmt->path->fieldPath[0], ":$argName");
+
+		return "`{$stmt->path->fieldPath[0]}` = $arrayInsertExpr";
 	}
 
 	#[Override]
