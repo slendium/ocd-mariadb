@@ -11,6 +11,7 @@ use Traversable;
 
 use Slendium\Ocd\Cursor\Countable as CursorCountable;
 use Slendium\Ocd\Cursor\Filterable;
+use Slendium\Ocd\Cursor\FirstFetchable;
 use Slendium\Ocd\Cursor\Scrollable;
 use Slendium\Ocd\Cursor\Sortable;
 use Slendium\Ocd\Query\Predicate;
@@ -26,7 +27,9 @@ use Slendium\OcdMariaDb\Query\PredicateSqlizer;
  * @author C. Fahner
  * @copyright Slendium 2026
  */
-final class Cursor implements IteratorAggregate, CursorCountable, Filterable, Scrollable, Sortable {
+final class Cursor
+	implements IteratorAggregate, CursorCountable, Filterable, Scrollable, Sortable, FirstFetchable
+{
 
 	#[Override]
 	public ?Predicate $filter = null {
@@ -35,6 +38,7 @@ final class Cursor implements IteratorAggregate, CursorCountable, Filterable, Sc
 			$this->filter = $value;
 			$this->queriedCount = null;
 			$this->documents = null;
+			$this->firstDocument = false;
 		}
 	}
 
@@ -45,6 +49,7 @@ final class Cursor implements IteratorAggregate, CursorCountable, Filterable, Sc
 		set {
 			$this->skip = $value;
 			$this->documents = null;
+			$this->firstDocument = false;
 		}
 	}
 
@@ -64,11 +69,22 @@ final class Cursor implements IteratorAggregate, CursorCountable, Filterable, Sc
 		set {
 			$this->order = $value;
 			$this->documents = null;
+			$this->firstDocument = false;
 		}
 	}
 
 	/** @var ?list<ArrayAccess<non-empty-string,mixed>&Countable&Traversable<non-empty-string,mixed>> */
 	private ?array $documents = null;
+
+	/**
+	 * Three states:
+	 *
+	 * * `ArrayAccess&Countable&Traversable`: first document has been queried and found
+	 * * `null`: first document has been queried but no document has been found
+	 * * `false`: first document needs to be re-queried
+	 * @var (ArrayAccess<non-empty-string,mixed>&Countable&Traversable<non-empty-string,mixed>)|false|null
+	 */
+	private (ArrayAccess&Countable&Traversable)|false|null $firstDocument = false;
 
 	/** @var ?int<0,max> */
 	private ?int $queriedCount = null;
@@ -98,6 +114,27 @@ final class Cursor implements IteratorAggregate, CursorCountable, Filterable, Sc
 		}
 
 		return $this->queriedCount; // @phpstan-ignore return.type (is int<0,max>)
+	}
+
+	/** @return (ArrayAccess<non-empty-string,mixed>&Countable&Traversable<non-empty-string,mixed>)|null */
+	#[Override]
+	public function fetchFirst(): (ArrayAccess&Countable&Traversable)|null {
+		if ($this->firstDocument !== false) {
+			return $this->firstDocument;
+		} else if ($this->documents !== null) {
+			return $this->documents[0] ?? null;
+		}
+
+		[ $query, $arguments ] = $this->createQuery();
+		$stmt = $this->pdo->prepare($query);
+		$stmt->execute($arguments);
+
+		$row = $stmt->fetch(PDO::FETCH_ASSOC);
+		$this->firstDocument = \is_array($row)
+			? new Document($row) // @phpstan-ignore argument.type (assume keys to be non-empty)
+			: null;
+
+		return $this->firstDocument;
 	}
 
 	/** @return list<ArrayAccess<non-empty-string,mixed>&Countable&Traversable<non-empty-string,mixed>> */
