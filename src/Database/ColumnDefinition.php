@@ -3,6 +3,7 @@
 namespace Slendium\OcdMariaDb\Database;
 
 use Override;
+use RuntimeException;
 
 use Slendium\Ocd\Entity;
 use Slendium\Ocd\Schema;
@@ -11,6 +12,7 @@ use Slendium\Ocd\Schema\Type;
 use Slendium\Ocd\Schema\TypeInfo;
 
 use Slendium\OcdMariaDb\Common\Diff;
+use Slendium\OcdMariaDb\Common\Expression;
 use Slendium\OcdMariaDb\Common\LiteralSqlizer;
 use Slendium\OcdMariaDb\InfoSchema;
 
@@ -37,7 +39,7 @@ final class ColumnDefinition implements Diff\Identifiable {
 			name: $column->COLUMN_NAME,
 			type: DataTypeFactory::createFromInfoSchema($column),
 			isNullable: $column->isNullable,
-			defaultValue: $column->COLUMN_DEFAULT,
+			defaultValue: self::parseColumnDefault($column->COLUMN_DEFAULT),
 			isAutoIncrement: $column->isAutoIncrement,
 			isJson: $isJson,
 		);
@@ -55,7 +57,7 @@ final class ColumnDefinition implements Diff\Identifiable {
 			name: $field->name,
 			type: DataTypeFactory::createFromSchemaType($field->type),
 			isNullable: $field->isNullable,
-			defaultValue: $field->defaultValue,
+			defaultValue: self::normalizeSchemaDefaultValue($field->defaultValue),
 			isAutoIncrement: $storageClass === Entity\SequentialValue::class,
 			isJson: $storageClass === Type\StorageClass::List || $storageClass === Type\StorageClass::Dictionary,
 		);
@@ -70,7 +72,7 @@ final class ColumnDefinition implements Diff\Identifiable {
 
 		public readonly bool $isNullable = false,
 
-		public readonly mixed $defaultValue = null,
+		public readonly Expression|string|float|int|null $defaultValue = null,
 
 		public readonly bool $isAutoIncrement = false,
 
@@ -106,6 +108,35 @@ final class ColumnDefinition implements Diff\Identifiable {
 		}
 
 		return $out;
+	}
+
+	private static function parseColumnDefault(string $value): Expression|string|float|int|null {
+		if ($value === 'NULL') {
+			return null;
+		} else if (\str_starts_with($value, "'") && \str_ends_with($value, "'")) {
+			return \substr($value, 1, -2);
+		} else if (\is_numeric($value)) {
+			return \str_contains($value, '.')
+				? (float)$value
+				: (int)$value;
+		}
+
+		return new Expression($value); // @phpstan-ignore argument.type (assume expr is non-empty string)
+	}
+
+	private static function normalizeSchemaDefaultValue(mixed $value): string|float|int|null {
+		if (\is_array($value)) {
+			$json = \json_encode($value);
+			return $json === false
+				? throw new RuntimeException('Expected default array value to be encodable to JSON')
+				: null;
+		} else if (\is_bool($value)) {
+			return $value ? 1 : 0;
+		} else if (\is_string($value) || \is_float($value) || \is_int($value) || $value === null) {
+			return $value;
+		}
+
+		throw new RuntimeException('Unrecognized default value type `'.\get_debug_type($value).'`');
 	}
 
 }

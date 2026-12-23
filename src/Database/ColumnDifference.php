@@ -6,6 +6,7 @@ use LogicException;
 use Override;
 
 use Slendium\OcdMariaDb\Common\Diff;
+use Slendium\OcdMariaDb\Common\Expression;
 
 /**
  * @internal
@@ -43,8 +44,9 @@ final class ColumnDifference implements Diff\ObjectDiff {
 			$construct['isNullable'] = new Diff\ChangedValue($before->isNullable, $after->isNullable);
 		}
 
-		if ($before->defaultValue !== $after->defaultValue) {
-			$construct['defaultValue'] = new Diff\ChangedValue($before->defaultValue, $after->defaultValue);
+		$defaultValueDiff = self::compareDefaultValues($before->defaultValue, $after->defaultValue);
+		if ($defaultValueDiff !== null) {
+			$construct['defaultValue'] = $defaultValueDiff;
 		}
 
 		if ($before->isAutoIncrement !== $after->isAutoIncrement) {
@@ -74,7 +76,7 @@ final class ColumnDifference implements Diff\ObjectDiff {
 		/** @var ?Diff<bool> */
 		public readonly ?Diff $isNullable = null,
 
-		/** @var ?Diff<mixed> */
+		/** @var ?Diff<Expression|string|float|int|null> */
 		public readonly ?Diff $defaultValue = null,
 
 		/** @var ?Diff<bool> */
@@ -84,5 +86,21 @@ final class ColumnDifference implements Diff\ObjectDiff {
 		public readonly ?Diff $isJson = null,
 
 	) { }
+
+	/** @return ?Diff<Expression|string|float|int|null> */
+	private static function compareDefaultValues(
+		Expression|string|float|int|null $a,
+		Expression|string|float|int|null $b
+	): ?Diff {
+		if ($a instanceof Expression && $b instanceof Expression) {
+			return $a->__toString() !== $b->__toString() // @phpstan-ignore return.type (returning Diff<Expression> is fine)
+				? new Diff\ChangedValue($a, $b)
+				: null;
+		}
+
+		return $a !== $b
+			? new Diff\ChangedValue($a, $b)
+			: null;
+	}
 
 }

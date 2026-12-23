@@ -9,6 +9,8 @@ use LogicException;
 use SortDirection;
 use Stringable;
 
+use Slendium\OcdMariaDb\Common\Expression;
+
 /**
  * Utilities for converting literal values to SQL.
  *
@@ -44,10 +46,11 @@ final class LiteralSqlizer {
 			\is_string($value) => self::formatString($value),
 			(\is_int($value) || \is_float($value)) && \is_finite($value) => (string)$value,
 			\is_bool($value) => self::formatBool($value),
+			$value instanceof Expression => $value->__toString(),
 			$value instanceof DateTimeInterface => self::formatDateTime($value),
 			$value instanceof BackedEnum => \is_string($value->value)
 				? self::formatString($value->value)
-				: (string)$value->value,
+				: self::formatString((string)$value->value),
 			$value === null => self::NULL,
 			default => throw new LogicException('Expected a supported literal value type, not '.\get_debug_type($value))
 		};

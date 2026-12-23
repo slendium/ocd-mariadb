@@ -53,7 +53,7 @@ final class Column {
 		 */
 		public readonly string $COLUMN_NAME,
 
-		/** Can be a literal (which is wrapped in single quotes), an expression or NULL. */
+		/** Can be a literal (which is wrapped in single quotes), an expression or `'NULL'`. */
 		public readonly string $COLUMN_DEFAULT,
 
 		/** @var '0'|'1' */
